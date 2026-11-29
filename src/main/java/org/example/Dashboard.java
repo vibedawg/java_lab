@@ -3,139 +3,158 @@ package org.example;
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
-import java.sql.SQLException;
-import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Негізгі терезе: бүйірлік мәзір + кітаптар беті + ComponentsPanel беті.
+ * Мұнда тек интерфейс және батырма оқиғалары қалды; CRUD логикасы Controller-де.
+ */
 public class Dashboard extends JFrame {
-    private final BookDAO dao = new BookDAO();
-    private final DefaultTableModel model;
-    private final JTable table;
+
+    private static final String PAGE_BOOKS = "books";
+    private static final String PAGE_COMPONENTS = "components";
+
+    private final CardLayout cardLayout = new CardLayout();
+    private final JPanel content = new JPanel(cardLayout);
+
+    private final DefaultTableModel model = new DefaultTableModel(
+            new String[]{"ID", "Атауы", "Автор", "Жылы", "Дана саны"}, 0) {
+        @Override public boolean isCellEditable(int r, int c) { return false; }
+    };
+    private final JTable table = new JTable(model);
     private final JTextField searchField = new JTextField(20);
-    private List<Book> current = new ArrayList<>();
+
+    private final JButton booksMenuBtn = new JButton("Кітаптар");
+    private final JButton componentsMenuBtn = new JButton("Компоненттер");
+
+    private final Controller controller;
 
     public Dashboard() {
         setTitle("Кітапхана — кітаптарды басқару");
         setDefaultCloseOperation(EXIT_ON_CLOSE);
-        setSize(900, 520);
+        setSize(1000, 620);
         setLocationRelativeTo(null);
-        setLayout(new BorderLayout(10, 10));
+        setLayout(new BorderLayout());
 
-        // Верх: заголовок + поиск
-        JLabel title = new JLabel("Кітаптар тізімі", SwingConstants.CENTER);
-        title.setFont(new Font("Segoe UI", Font.BOLD, 22));
-        JPanel searchPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 8, 5));
+        controller = new Controller(new BookDAO(), model, this);
+
+        add(buildSidebar(), BorderLayout.WEST);
+        content.add(buildBooksPage(), PAGE_BOOKS);
+        content.add(new ComponentsPanel(), PAGE_COMPONENTS);
+        add(content, BorderLayout.CENTER);
+
+        controller.load();
+    }
+
+    // ---------- Бүйірлік мәзір ----------
+    private JPanel buildSidebar() {
+        JPanel side = new JPanel();
+        side.setLayout(new BoxLayout(side, BoxLayout.Y_AXIS));
+        AppStyle.styleSidebar(side);
+        side.setPreferredSize(new Dimension(200, 0));
+
+        JLabel logo = new JLabel("Кітапхана");
+        logo.setFont(AppStyle.FONT_TITLE);
+        logo.setForeground(Color.WHITE);
+        logo.setBorder(BorderFactory.createEmptyBorder(24, 20, 24, 12));
+        logo.setAlignmentX(Component.LEFT_ALIGNMENT);
+        side.add(logo);
+
+        for (JButton b : new JButton[]{booksMenuBtn, componentsMenuBtn}) {
+            b.setAlignmentX(Component.LEFT_ALIGNMENT);
+            b.setMaximumSize(new Dimension(Integer.MAX_VALUE, 46));
+            side.add(b);
+        }
+        booksMenuBtn.addActionListener(e -> showPage(PAGE_BOOKS));
+        componentsMenuBtn.addActionListener(e -> showPage(PAGE_COMPONENTS));
+        showPage(PAGE_BOOKS);
+        return side;
+    }
+
+    private void showPage(String page) {
+        cardLayout.show(content, page);
+        AppStyle.styleSidebarButton(booksMenuBtn, PAGE_BOOKS.equals(page));
+        AppStyle.styleSidebarButton(componentsMenuBtn, PAGE_COMPONENTS.equals(page));
+    }
+
+    // ---------- Кітаптар беті ----------
+    private JPanel buildBooksPage() {
+        JPanel page = new JPanel(new BorderLayout(0, 16));
+        AppStyle.stylePage(page);
+
+        JLabel title = new JLabel("Кітаптар тізімі");
+        AppStyle.styleTitle(title);
+
         JButton searchBtn = new JButton("Іздеу");
-        searchPanel.add(new JLabel("Атауы:"));
+        AppStyle.styleButton(searchBtn);
+        AppStyle.styleTextField(searchField);
+        JLabel searchLabel = new JLabel("Атауы:");
+        AppStyle.styleLabel(searchLabel);
+
+        JPanel searchPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        searchPanel.setOpaque(false);
+        searchPanel.add(searchLabel);
         searchPanel.add(searchField);
         searchPanel.add(searchBtn);
-        JPanel north = new JPanel(new BorderLayout());
-        north.setBorder(BorderFactory.createEmptyBorder(10, 10, 0, 10));
-        north.add(title, BorderLayout.CENTER);
-        north.add(searchPanel, BorderLayout.SOUTH);
-        add(north, BorderLayout.NORTH);
 
-        // Таблица
-        model = new DefaultTableModel(new String[]{"ID", "Атауы", "Автор", "Жылы", "Дана саны"}, 0) {
-            @Override public boolean isCellEditable(int r, int c) { return false; }
-        };
-        table = new JTable(model);
-        table.setRowHeight(26);
-        table.setFont(new Font("Segoe UI", Font.PLAIN, 14));
-        table.getTableHeader().setFont(new Font("Segoe UI", Font.BOLD, 14));
+        JPanel north = new JPanel(new BorderLayout(0, 12));
+        north.setOpaque(false);
+        north.add(title, BorderLayout.NORTH);
+        north.add(searchPanel, BorderLayout.SOUTH);
+        page.add(north, BorderLayout.NORTH);
+
+        AppStyle.styleTable(table);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         JScrollPane scroll = new JScrollPane(table);
-        scroll.setBorder(BorderFactory.createEmptyBorder(0, 10, 0, 10));
-        add(scroll, BorderLayout.CENTER);
+        AppStyle.styleScrollPane(scroll);
+        page.add(scroll, BorderLayout.CENTER);
 
-        // Кнопки
-        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.CENTER, 15, 10));
         JButton addBtn = new JButton("Add");
         JButton editBtn = new JButton("Edit");
         JButton deleteBtn = new JButton("Delete");
         JButton refreshBtn = new JButton("Refresh");
-        for (JButton b : new JButton[]{addBtn, editBtn, deleteBtn, refreshBtn}) {
-            b.setFont(new Font("Segoe UI", Font.BOLD, 14));
-            b.setPreferredSize(new Dimension(110, 34));
-            buttons.add(b);
-        }
-        add(buttons, BorderLayout.SOUTH);
+        AppStyle.styleButton(addBtn, AppStyle.SUCCESS);
+        AppStyle.styleButton(editBtn);
+        AppStyle.styleButton(deleteBtn, AppStyle.DANGER);
+        AppStyle.styleButton(refreshBtn, AppStyle.TEXT_LIGHT);
 
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        buttons.setOpaque(false);
+        buttons.add(addBtn);
+        buttons.add(editBtn);
+        buttons.add(deleteBtn);
+        buttons.add(refreshBtn);
+        page.add(buttons, BorderLayout.SOUTH);
+
+        // Тек оқиғаларды өңдеу: барлық логика Controller-де
         addBtn.addActionListener(e -> onAdd());
         editBtn.addActionListener(e -> onEdit());
-        deleteBtn.addActionListener(e -> onDelete());
-        refreshBtn.addActionListener(e -> { searchField.setText(""); loadData(); });
-        searchBtn.addActionListener(e -> loadData());
-        searchField.addActionListener(e -> loadData());
-
-        loadData();
-    }
-
-    private void loadData() {
-        try {
-            String text = searchField.getText().trim();
-            current = text.isEmpty() ? dao.findAll() : dao.findByTitle(text);
-            model.setRowCount(0);
-            for (Book b : current) {
-                model.addRow(new Object[]{b.getId(), b.getTitle(), b.getAuthorName(), b.getYear(), b.getCopies()});
-            }
-        } catch (SQLException ex) {
-            error("Деректерді жүктеу кезінде қате: " + ex.getMessage());
-        }
+        deleteBtn.addActionListener(e -> controller.delete(table.getSelectedRow()));
+        refreshBtn.addActionListener(e -> { searchField.setText(""); controller.reset(); });
+        searchBtn.addActionListener(e -> controller.search(searchField.getText()));
+        searchField.addActionListener(e -> controller.search(searchField.getText()));
+        return page;
     }
 
     private void onAdd() {
         Book b = showForm(null);
-        if (b == null) return;
-        try {
-            dao.insert(b);
-            loadData();
-        } catch (SQLException ex) {
-            error("Қосу кезінде қате: " + ex.getMessage());
-        }
+        if (b != null) controller.add(b);
     }
 
     private void onEdit() {
-        int row = table.getSelectedRow();
-        if (row == -1) { error("Алдымен кестеден кітапты таңдаңыз!"); return; }
-        Book b = showForm(current.get(row));
-        if (b == null) return;
-        try {
-            dao.update(b);
-            loadData();
-        } catch (SQLException ex) {
-            error("Өзгерту кезінде қате: " + ex.getMessage());
+        Book existing = controller.getBookAt(table.getSelectedRow());
+        if (existing == null) {
+            controller.showSelectBookError();
+            return;
         }
+        Book b = showForm(existing);
+        if (b != null) controller.edit(b);
     }
 
-    private void onDelete() {
-        int row = table.getSelectedRow();
-        if (row == -1) { error("Алдымен кестеден кітапты таңдаңыз!"); return; }
-        Book b = current.get(row);
-        int ok = JOptionPane.showConfirmDialog(this,
-                "«" + b.getTitle() + "» кітабын жою керек пе?", "Растау", JOptionPane.YES_NO_OPTION);
-        if (ok != JOptionPane.YES_OPTION) return;
-        try {
-            dao.remove(b.getId());
-            loadData();
-        } catch (SQLException ex) {
-            error("Жою кезінде қате: " + ex.getMessage());
-        }
-    }
-
-    // Форма добавления/редактирования + валидация
+    // ---------- Қосу/өзгерту формасы (тек интерфейс) ----------
     private Book showForm(Book existing) {
-        List<Author> authors;
-        try {
-            authors = dao.findAuthors();
-        } catch (SQLException ex) {
-            error("Авторларды жүктеу кезінде қате: " + ex.getMessage());
-            return null;
-        }
-        if (authors.isEmpty()) {
-            error("Алдымен authors кестесіне автор қосыңыз!");
-            return null;
-        }
+        List<Author> authors = controller.loadAuthors();
+        if (authors.isEmpty()) return null;
 
         JTextField titleField = new JTextField(existing == null ? "" : existing.getTitle(), 20);
         JComboBox<Author> authorBox = new JComboBox<>(authors.toArray(new Author[0]));
@@ -146,12 +165,21 @@ public class Dashboard extends JFrame {
                 if (a.getId() == existing.getAuthorId()) authorBox.setSelectedItem(a);
             }
         }
+        AppStyle.styleTextField(titleField);
+        AppStyle.styleComboBox(authorBox);
+        AppStyle.styleTextField(yearField);
+        AppStyle.styleTextField(copiesField);
 
         JPanel form = new JPanel(new GridLayout(4, 2, 8, 8));
-        form.add(new JLabel("Атауы:"));      form.add(titleField);
-        form.add(new JLabel("Автор:"));      form.add(authorBox);
-        form.add(new JLabel("Жылы:"));       form.add(yearField);
-        form.add(new JLabel("Дана саны:"));  form.add(copiesField);
+        form.setBackground(AppStyle.CARD);
+        String[] labels = {"Атауы:", "Автор:", "Жылы:", "Дана саны:"};
+        JComponent[] fields = {titleField, authorBox, yearField, copiesField};
+        for (int i = 0; i < labels.length; i++) {
+            JLabel l = new JLabel(labels[i]);
+            AppStyle.styleLabel(l);
+            form.add(l);
+            form.add(fields[i]);
+        }
 
         while (true) {
             int res = JOptionPane.showConfirmDialog(this, form,
@@ -159,26 +187,10 @@ public class Dashboard extends JFrame {
                     JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
             if (res != JOptionPane.OK_OPTION) return null;
 
-            String title = titleField.getText().trim();
-            if (title.isEmpty()) { error("Атауы бос болмауы керек!"); continue; }
-
-            int year, copies;
-            try {
-                year = Integer.parseInt(yearField.getText().trim());
-                copies = Integer.parseInt(copiesField.getText().trim());
-            } catch (NumberFormatException e) {
-                error("Жылы мен дана саны сан болуы керек!"); continue;
-            }
-            if (year < 1 || year > 2100) { error("Жылы дұрыс емес!"); continue; }
-            if (copies < 0) { error("Дана саны теріс болмауы керек!"); continue; }
-
-            Author a = (Author) authorBox.getSelectedItem();
-            return new Book(existing == null ? 0 : existing.getId(), title,
-                    a.getId(), a.getFullName(), year, copies);
+            Book b = controller.validate(existing == null ? 0 : existing.getId(),
+                    titleField.getText(), (Author) authorBox.getSelectedItem(),
+                    yearField.getText(), copiesField.getText());
+            if (b != null) return b;
         }
-    }
-
-    private void error(String msg) {
-        JOptionPane.showMessageDialog(this, msg, "Қате", JOptionPane.ERROR_MESSAGE);
     }
 }
