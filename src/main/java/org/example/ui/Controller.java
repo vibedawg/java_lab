@@ -1,4 +1,10 @@
-package org.example;
+package org.example.ui;
+
+import org.example.model.Author;
+import org.example.model.Book;
+import org.example.service.BookService;
+import org.example.service.SearchStrategy;
+import org.example.service.TitleSearchStrategy;
 
 import javax.swing.JOptionPane;
 import javax.swing.table.DefaultTableModel;
@@ -6,21 +12,19 @@ import java.awt.Component;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
-/**
- * CRUD логикасы. Dashboard енді дерекқормен тікелей жұмыс істемейді:
- * ол тек осы класстың әдістерін шақырады, ал Controller BookDAO арқылы SQL орындайды.
- */
 public class Controller {
-    private final BookDAO dao;
+    private final BookService service;
     private final DefaultTableModel model;
     private final Component parent;
 
     private List<Book> current = new ArrayList<>();
     private String filter = "";
+    private SearchStrategy strategy = new TitleSearchStrategy();
 
-    public Controller(BookDAO dao, DefaultTableModel model, Component parent) {
-        this.dao = dao;
+    public Controller(BookService service, DefaultTableModel model, Component parent) {
+        this.service = service;
         this.model = model;
         this.parent = parent;
     }
@@ -28,7 +32,7 @@ public class Controller {
     /** Дерекқордан тізімді жүктеп (ағымдағы іздеу сүзгісімен), кестені жаңартады. */
     public void load() {
         try {
-            current = filter.isEmpty() ? dao.findAll() : dao.findByTitle(filter);
+            current = filter.isEmpty() ? service.getAll() : service.search(filter, strategy);
             model.setRowCount(0);
             for (Book b : current) {
                 model.addRow(new Object[]{b.getId(), b.getTitle(), b.getAuthorName(), b.getYear(), b.getCopies()});
@@ -38,21 +42,23 @@ public class Controller {
         }
     }
 
-    /** Атауы бойынша іздеу (бос мәтін = барлық кітаптар). */
-    public void search(String text) {
-        filter = text == null ? "" : text.trim();
+    /** Таңдалған стратегия бойынша іздеу (бос мәтін = барлық кітаптар). */
+    public void search(String text, SearchStrategy strategy) {
+        this.filter = text == null ? "" : text.trim();
+        this.strategy = strategy;
         load();
     }
 
     /** Іздеуді тазалап, толық тізімді жүктейді. */
     public void reset() {
-        search("");
+        filter = "";
+        load();
     }
 
     /** Жаңа кітап қосады. */
     public boolean add(Book b) {
         try {
-            dao.insert(b);
+            service.add(b);
             load();
             return true;
         } catch (SQLException e) {
@@ -64,7 +70,7 @@ public class Controller {
     /** Таңдалған кітаптың ақпаратын өзгертеді. */
     public boolean edit(Book b) {
         try {
-            dao.update(b);
+            service.edit(b);
             load();
             return true;
         } catch (SQLException e) {
@@ -84,13 +90,29 @@ public class Controller {
                 "«" + b.getTitle() + "» кітабын жою керек пе?", "Растау", JOptionPane.YES_NO_OPTION);
         if (ok != JOptionPane.YES_OPTION) return false;
         try {
-            dao.remove(b.getId());
+            service.remove(b.getId());
             load();
             return true;
         } catch (SQLException e) {
             showError("Жою кезінде қате: " + e.getMessage());
             return false;
         }
+    }
+
+    /** Статистика: Map (автор бойынша кітап саны) және Set (жылдар). */
+    public void showStatistics() {
+        try {
+            service.getAll();   // кэшті жаңарту
+        } catch (SQLException e) {
+            showError("Статистика жүктеу кезінде қате: " + e.getMessage());
+            return;
+        }
+        StringBuilder sb = new StringBuilder("Автор бойынша кітап саны:\n");
+        for (Map.Entry<String, Integer> entry : service.countByAuthor().entrySet()) {
+            sb.append("  • ").append(entry.getKey()).append(": ").append(entry.getValue()).append("\n");
+        }
+        sb.append("\nШыққан жылдары: ").append(service.getYears());
+        JOptionPane.showMessageDialog(parent, sb.toString(), "Статистика", JOptionPane.INFORMATION_MESSAGE);
     }
 
     // ---------- Dashboard-қа көмекші әдістер ----------
@@ -101,7 +123,7 @@ public class Controller {
 
     public List<Author> loadAuthors() {
         try {
-            List<Author> authors = dao.findAuthors();
+            List<Author> authors = service.getAuthors();
             if (authors.isEmpty()) showError("Алдымен authors кестесіне автор қосыңыз!");
             return authors;
         } catch (SQLException e) {
@@ -110,7 +132,6 @@ public class Controller {
         }
     }
 
-    /** Форма деректерін тексеріп, дұрыс болса Book қайтарады, әйтпесе қате көрсетіп null қайтарады. */
     public Book validate(int id, String title, Author author, String yearText, String copiesText) {
         if (title.trim().isEmpty()) { showError("Атауы бос болмауы керек!"); return null; }
         int year, copies;

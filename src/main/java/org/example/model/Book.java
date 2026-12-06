@@ -1,4 +1,4 @@
-package org.example;
+package org.example.model;
 
 public class Book {
     private final int id;

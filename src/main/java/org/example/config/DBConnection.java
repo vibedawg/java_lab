@@ -1,5 +1,5 @@
 
-package org.example;
+package org.example.config;
 
 import java.sql.Connection;
 import java.sql.DriverManager;

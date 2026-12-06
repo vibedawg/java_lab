@@ -1,17 +1,28 @@
-package org.example;
+package org.example.ui;
+
+import org.example.repository.JdbcAuthorRepository;
+import org.example.repository.JdbcBookRepository;
+import org.example.model.Author;
+import org.example.model.Book;
+import org.example.service.AuthorSearchStrategy;
+import org.example.service.AuthorService;
+import org.example.service.BookService;
+import org.example.service.LowStockMonitor;
+import org.example.service.SearchStrategy;
+import org.example.service.TitleSearchStrategy;
+import org.example.service.YearSearchStrategy;
 
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
+import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Негізгі терезе: бүйірлік мәзір + кітаптар беті + ComponentsPanel беті.
- * Мұнда тек интерфейс және батырма оқиғалары қалды; CRUD логикасы Controller-де.
- */
+
 public class Dashboard extends JFrame {
 
     private static final String PAGE_BOOKS = "books";
+    private static final String PAGE_AUTHORS = "authors";
     private static final String PAGE_COMPONENTS = "components";
 
     private final CardLayout cardLayout = new CardLayout();
@@ -23,11 +34,18 @@ public class Dashboard extends JFrame {
     };
     private final JTable table = new JTable(model);
     private final JTextField searchField = new JTextField(20);
+    private final JComboBox<SearchStrategy> strategyBox = new JComboBox<>(new SearchStrategy[]{
+            new TitleSearchStrategy(), new AuthorSearchStrategy(), new YearSearchStrategy()});
+    private final JLabel stockLabel = new JLabel("Қор тексерілуде...");
 
     private final JButton booksMenuBtn = new JButton("Кітаптар");
+    private final JButton authorsMenuBtn = new JButton("Авторлар");
     private final JButton componentsMenuBtn = new JButton("Компоненттер");
 
+    private final BookService service;
     private final Controller controller;
+    private final AuthorsPanel authorsPanel;
+    private LowStockMonitor monitor;
 
     public Dashboard() {
         setTitle("Кітапхана — кітаптарды басқару");
@@ -36,14 +54,41 @@ public class Dashboard extends JFrame {
         setLocationRelativeTo(null);
         setLayout(new BorderLayout());
 
-        controller = new Controller(new BookDAO(), model, this);
+        service = new BookService(new JdbcBookRepository());
+        controller = new Controller(service, model, this);
+        authorsPanel = new AuthorsPanel(new AuthorService(new JdbcAuthorRepository()));
 
         add(buildSidebar(), BorderLayout.WEST);
         content.add(buildBooksPage(), PAGE_BOOKS);
+        content.add(authorsPanel, PAGE_AUTHORS);
         content.add(new ComponentsPanel(), PAGE_COMPONENTS);
         add(content, BorderLayout.CENTER);
 
         controller.load();
+        startStockMonitor();
+    }
+
+    // ---------- Фондық ағынды іске қосу ----------
+    private void startStockMonitor() {
+        monitor = new LowStockMonitor(service, 5000,
+                books -> SwingUtilities.invokeLater(() -> showStock(books)),
+                msg -> SwingUtilities.invokeLater(() -> stockLabel.setText(msg)));
+        Thread thread = new Thread(monitor, "low-stock-monitor");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    /** Swing компонентін тек EDT ағынында өзгертуге болады (invokeLater арқылы шақырылады). */
+    private void showStock(List<Book> books) {
+        if (books.isEmpty()) {
+            stockLabel.setText("Барлық кітап қоймада бар.");
+            return;
+        }
+        List<String> titles = new ArrayList<>();
+        for (Book b : books) {
+            titles.add(b.getTitle());
+        }
+        stockLabel.setText("Қоймада жоқ кітаптар (0 дана): " + String.join(", ", titles));
     }
 
     // ---------- Бүйірлік мәзір ----------
@@ -60,12 +105,13 @@ public class Dashboard extends JFrame {
         logo.setAlignmentX(Component.LEFT_ALIGNMENT);
         side.add(logo);
 
-        for (JButton b : new JButton[]{booksMenuBtn, componentsMenuBtn}) {
+        for (JButton b : new JButton[]{booksMenuBtn, authorsMenuBtn, componentsMenuBtn}) {
             b.setAlignmentX(Component.LEFT_ALIGNMENT);
             b.setMaximumSize(new Dimension(Integer.MAX_VALUE, 46));
             side.add(b);
         }
-        booksMenuBtn.addActionListener(e -> showPage(PAGE_BOOKS));
+        booksMenuBtn.addActionListener(e -> { showPage(PAGE_BOOKS); controller.load(); });
+        authorsMenuBtn.addActionListener(e -> { showPage(PAGE_AUTHORS); authorsPanel.reload(); });
         componentsMenuBtn.addActionListener(e -> showPage(PAGE_COMPONENTS));
         showPage(PAGE_BOOKS);
         return side;
@@ -74,6 +120,7 @@ public class Dashboard extends JFrame {
     private void showPage(String page) {
         cardLayout.show(content, page);
         AppStyle.styleSidebarButton(booksMenuBtn, PAGE_BOOKS.equals(page));
+        AppStyle.styleSidebarButton(authorsMenuBtn, PAGE_AUTHORS.equals(page));
         AppStyle.styleSidebarButton(componentsMenuBtn, PAGE_COMPONENTS.equals(page));
     }
 
@@ -88,12 +135,14 @@ public class Dashboard extends JFrame {
         JButton searchBtn = new JButton("Іздеу");
         AppStyle.styleButton(searchBtn);
         AppStyle.styleTextField(searchField);
-        JLabel searchLabel = new JLabel("Атауы:");
+        AppStyle.styleComboBox(strategyBox);
+        JLabel searchLabel = new JLabel("Іздеу:");
         AppStyle.styleLabel(searchLabel);
 
         JPanel searchPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         searchPanel.setOpaque(false);
         searchPanel.add(searchLabel);
+        searchPanel.add(strategyBox);
         searchPanel.add(searchField);
         searchPanel.add(searchBtn);
 
@@ -113,10 +162,12 @@ public class Dashboard extends JFrame {
         JButton editBtn = new JButton("Edit");
         JButton deleteBtn = new JButton("Delete");
         JButton refreshBtn = new JButton("Refresh");
+        JButton statsBtn = new JButton("Статистика");
         AppStyle.styleButton(addBtn, AppStyle.SUCCESS);
         AppStyle.styleButton(editBtn);
         AppStyle.styleButton(deleteBtn, AppStyle.DANGER);
         AppStyle.styleButton(refreshBtn, AppStyle.TEXT_LIGHT);
+        AppStyle.styleButton(statsBtn);
 
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
         buttons.setOpaque(false);
@@ -124,16 +175,30 @@ public class Dashboard extends JFrame {
         buttons.add(editBtn);
         buttons.add(deleteBtn);
         buttons.add(refreshBtn);
-        page.add(buttons, BorderLayout.SOUTH);
+        buttons.add(statsBtn);
+
+        AppStyle.styleLabel(stockLabel);
+        stockLabel.setForeground(new Color(0xC62828));
+
+        JPanel south = new JPanel(new BorderLayout(0, 10));
+        south.setOpaque(false);
+        south.add(buttons, BorderLayout.NORTH);
+        south.add(stockLabel, BorderLayout.SOUTH);
+        page.add(south, BorderLayout.SOUTH);
 
         // Тек оқиғаларды өңдеу: барлық логика Controller-де
         addBtn.addActionListener(e -> onAdd());
         editBtn.addActionListener(e -> onEdit());
         deleteBtn.addActionListener(e -> controller.delete(table.getSelectedRow()));
         refreshBtn.addActionListener(e -> { searchField.setText(""); controller.reset(); });
-        searchBtn.addActionListener(e -> controller.search(searchField.getText()));
-        searchField.addActionListener(e -> controller.search(searchField.getText()));
+        searchBtn.addActionListener(e -> onSearch());
+        searchField.addActionListener(e -> onSearch());
+        statsBtn.addActionListener(e -> controller.showStatistics());
         return page;
+    }
+
+    private void onSearch() {
+        controller.search(searchField.getText(), (SearchStrategy) strategyBox.getSelectedItem());
     }
 
     private void onAdd() {

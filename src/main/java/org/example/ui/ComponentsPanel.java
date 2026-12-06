@@ -1,4 +1,4 @@
-package org.example;
+package org.example.ui;
 
 import javax.swing.*;
 import javax.swing.event.DocumentEvent;
@@ -7,12 +7,7 @@ import java.awt.*;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Swing компоненттері бар бет: JComboBox, JCheckBox, JRadioButton, JSpinner,
- * JTextArea, JProgressBar, JTabbedPane және Submit батырмасы.
- * Кітапхана тақырыбына сай «Кітапқа өтінім» формасы ретінде жасалған.
- * Дизайн толығымен AppStyle әдістері арқылы беріледі.
- */
+
 public class ComponentsPanel extends JPanel {
 
     private final JComboBox<String> genreBox =

@@ -1,4 +1,4 @@
-package org.example;
+package org.example.ui;
 
 import javax.swing.*;
 import javax.swing.border.Border;
@@ -8,10 +8,7 @@ import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.JTableHeader;
 import java.awt.*;
 
-/**
- * Қосымшаның бірыңғай дизайны. Барлық компоненттердің безендірілуі
- * осы класстың әдістері арқылы орындалады.
- */
+
 public final class AppStyle {
 
     // ---- Негізгі түстер ----
@@ -37,7 +34,7 @@ public final class AppStyle {
     private AppStyle() {
     }
 
-    /** JOptionPane сияқты стандартты терезелерге ортақ стиль. */
+
     public static void installGlobal() {
         UIManager.put("OptionPane.background", CARD);
         UIManager.put("Panel.background", CARD);
